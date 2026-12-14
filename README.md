@@ -118,7 +118,7 @@ are the immutable citations.
 | `STATUS.md` | Per-row status labels with the date each was read, and what would move each row |
 | `CITATION.bib` | The citable entry for this record |
 | `LICENSE` | CC BY 4.0 |
-| `check_thermics.py` | The gate: file inventory, private-name scan, money and name checks, route and link checks, count recompute, and the anchor table in `CONDITIONS.md` §10 re-cut line by line. `--selftest` edits each subject in memory and requires a named finding |
+| `check_thermics.py` | The gate: file inventory, private-name scan, money and name checks, route and link checks, count recompute, the platform-designation placement re-read against the record it cites, and the anchor table in `CONDITIONS.md` §10 re-cut line by line. `--selftest` edits each subject in memory and requires a named finding |
 | `make_anchors.py` | The generator behind `CONDITIONS.md` §10: fetches each cited blob at its pinned commit and each cited PDF at its pinned digest, and emits a row only when its phrase is on the line the prose cites |
 | `.gitignore` | Keeps `__pycache__/` out of the tree: `make_anchors.py` imports this gate to read the pins, which writes bytecode next to it |
 
@@ -138,7 +138,28 @@ are the immutable citations.
    with the second also in [`datasets/wpwakanda/aevov-papers`](https://huggingface.co/datasets/wpwakanda/aevov-papers)
    under `auf-2026-10-12/`. The folder names differ between the two surfaces; `STATUS.md` S6 records it.
 
-## 9. Checking this record
+## 9. The platform designation this record sits on
+
+The conditions above sit under a platform designation the estate carries in a record of its own.
+[aevov/opensi](https://github.com/aevov/opensi) states it, and
+[DESIGNATION.md](https://github.com/aevov/opensi/blob/ec442ce2111a04d607ee997af6a224718d6d098e/DESIGNATION.md)
+is read here at commit `ec442ce2111a04d607ee997af6a224718d6d098e`: 3,901 bytes, hashing to SHA-256
+`8c131ce544d0ce36a6770ad023556a11e17b3d652fba2472f3130a9f7d55f421`. The Space
+[wpwakanda/opensi](https://huggingface.co/spaces/wpwakanda/opensi) serves the same record, and its pages are
+read at [index.html](https://wpwakanda-opensi.static.hf.space/index.html) and
+[conditions.html](https://wpwakanda-opensi.static.hf.space/conditions.html): a page suffix added to the Hub
+project route answers 404, so the root route and the static host are the two forms carried here.
+
+This record states the physical conditions a substrate must satisfy; Open SI names the substrate class those
+conditions bound. The placement is about substrate conditions rather than about the phrase.
+
+The designation is a definition with a status printed on every row rather than an enforceable exclusion, and
+general, commercial and political use of the words by others is not contested here. The estate holds none of
+the seven conventional labels for the name, since all seven resolve to third parties and the GitHub login
+`opensi` and the Hugging Face profile of that name are taken, and the route the estate uses runs through the
+Quantum Name Service, which a conventional browser does not resolve.
+
+## 10. Checking this record
 
 ```
 python3 check_thermics.py            # every cell that needs no network

@@ -3,7 +3,9 @@
 
 Every cell grades something in the tree, and every cell has a mutation in MUTANTS that breaks exactly that
 thing. `--selftest` applies each mutation in memory and requires the named finding, so a cell that stops
-working is caught here rather than after a publication.
+working is caught here rather than after a publication. The DESIGNATION mutants are cut in
+designation_mutants() from the figures the placement paragraph prints, so a pin that moves in the record moves
+the mutation with it instead of leaving a stale literal in this file.
 
 Modes
   python3 check_thermics.py            offline cells
@@ -11,10 +13,17 @@ Modes
   python3 check_thermics.py --net      re-run each route read in CONDITIONS.md 10.1 and each outbound link
   python3 check_thermics.py --selftest edit each cell's subject in memory, require a named finding
   python3 check_thermics.py --manifest print the path, byte length and sha256 of every file in the record
+
+Cells
+  FILES PRIVATE MONEY NAME ANCHORS COUNTS LINKS ROUTES DATES grade the tree as one artefact.
+  DESIGNATION re-reads the estate's platform-designation record from its own checkout and requires the
+  commit, byte count and digest printed in README.md 9 to equal that read, so a placement paragraph whose
+  figures went stale fails the gate instead of reaching a reader with a pin that no longer exists.
 """
 import hashlib
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -448,9 +457,105 @@ def check_dates(files):
     return out
 
 
+# ---------------------------------------------------------------- designation placement
+
+# The estate's platform designation is a separate record, checked out beside this one. README.md 9 places it,
+# and the figures it prints are read from that checkout on every run rather than copied from a sentence, so
+# the placement degrades into a finding the moment the record moves under it.
+OPENS_DIR = os.path.normpath(os.path.join(HERE, os.pardir, "opensi-repo"))
+# Printed in findings instead of OPENS_DIR, so the gate never writes this machine's checkout
+# location into a message a record quotes.
+OPENS_AT = os.path.relpath(OPENS_DIR, HERE)
+OPENS_FILE = "DESIGNATION.md"
+DESIGNATION_HEADING = "## 9. The platform designation this record sits on"
+OPENS_ROUTES = ["https://github.com/aevov/opensi",
+                "https://github.com/aevov/opensi/blob/",
+                "https://huggingface.co/spaces/wpwakanda/opensi",
+                "https://wpwakanda-opensi.static.hf.space/index.html",
+                "https://wpwakanda-opensi.static.hf.space/conditions.html"]
+# The two turns the owner ruled into every estate placement, plus the relation sentence that is this
+# record's own. They are graded as whole sentences: a placement that keeps the routes and drops the bound
+# is the failure mode this cell exists to catch.
+OPENS_RELATION = ("This record states the physical conditions a substrate must satisfy; Open SI names the "
+                  "substrate class those conditions bound.")
+OPENS_BOUNDARIES = [
+    "The designation is a definition with a status printed on every row rather than an enforceable exclusion, "
+    "and general, commercial and political use of the words by others is not contested here.",
+    "The estate holds none of the seven conventional labels for the name, since all seven resolve to third "
+    "parties and the GitHub login `opensi` and the Hugging Face profile of that name are taken, and the route "
+    "the estate uses runs through the Quantum Name Service, which a conventional browser does not resolve.",
+]
+# The Hub project route serves its root only: a page suffix under it resolves nowhere, so the static host
+# above is the only route that reaches a page. Graded over every document, not just the index.
+HUB_PAGE = re.compile(r"huggingface\.co/spaces/wpwakanda/opensi/[^\s)\]>\"'`]*\.html")
+
+
+def _sh(cmd):
+    """One shell pipeline, returned as (stdout, error). Used for the two piped reads of the record."""
+    try:
+        p = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    except Exception as e:
+        return None, "%s" % e
+    if p.returncode != 0:
+        return None, (p.stderr.decode("utf-8", "replace").strip() or "exit %d" % p.returncode)
+    return p.stdout.decode("utf-8", "replace").strip(), None
+
+
+def designation_read():
+    """Re-read the pin, byte count and digest from the designation record's own git object store."""
+    if not os.path.isdir(os.path.join(OPENS_DIR, ".git")):
+        return None, "no checkout of the designation record at %s" % OPENS_AT
+    d = shlex.quote(OPENS_DIR)
+    pin, err = _sh("git -C %s rev-parse HEAD" % d)
+    if err or not re.fullmatch(r"[0-9a-f]{40}", pin or ""):
+        return None, "git -C %s rev-parse HEAD: %s" % (OPENS_AT, err or "read %r" % pin)
+    raw, err = _sh("git -C %s show %s:%s | wc -c" % (d, pin, OPENS_FILE))
+    if err or not re.fullmatch(r"\d+", raw or ""):
+        return None, "git -C %s show %s:%s | wc -c: %s" % (OPENS_AT, pin, OPENS_FILE, err or "read %r" % raw)
+    dig, err = _sh("git -C %s show %s:%s | sha256sum" % (d, pin, OPENS_FILE))
+    first = (dig or "").split()[0]
+    if err or not re.fullmatch(r"[0-9a-f]{64}", first):
+        return None, "git -C %s show %s:%s | sha256sum: %s" % (OPENS_AT, pin, OPENS_FILE,
+                                                               err or "read %r" % dig)
+    return {"pin": pin, "bytes": int(raw), "digest": first}, None
+
+
+def check_designation(files):
+    out = []
+    flat = " ".join(files.get("README.md", "").split())
+    reg, err = designation_read()
+    if reg is None:
+        out.append("DESIGNATION the placement cannot be graded against the record (%s)" % err)
+    else:
+        blob = "https://github.com/aevov/opensi/blob/%s/%s" % (reg["pin"], OPENS_FILE)
+        if blob not in flat:
+            out.append("DESIGNATION README.md carries no blob-pinned route: %s reads %s at that commit"
+                       % (blob, reg["pin"]))
+        printed = "%s bytes" % format(reg["bytes"], ",")
+        if printed not in flat:
+            out.append("DESIGNATION README.md does not print %s: %s is %d bytes at commit %s"
+                       % (printed, OPENS_FILE, reg["bytes"], reg["pin"]))
+        if reg["digest"] not in flat:
+            out.append("DESIGNATION README.md does not print the SHA-256 %s: %s hashes to that at commit %s"
+                       % (reg["digest"], OPENS_FILE, reg["pin"]))
+    for u in OPENS_ROUTES:
+        if u not in flat:
+            out.append("DESIGNATION README.md carries no route %s" % u)
+    for s in [OPENS_RELATION] + OPENS_BOUNDARIES:
+        if " ".join(s.split()) not in flat:
+            out.append("DESIGNATION README.md does not carry the sentence %r" % s[:64])
+    for f in DOCS:
+        body = files.get(f, "")
+        for m in HUB_PAGE.finditer(body):
+            out.append("DESIGNATION %s:%d prints the Hub page route %s, which resolves nowhere: the Space is "
+                       "routed at its root and the pages on the static host"
+                       % (f, body[:m.start()].count("\n") + 1, m.group(0)))
+    return out
+
+
 CELLS = [("FILES", check_files), ("PRIVATE", check_private), ("MONEY", check_money), ("NAME", check_name),
          ("ANCHORS", check_anchors), ("COUNTS", check_counts), ("LINKS", check_links),
-         ("ROUTES", check_routes), ("DATES", check_dates)]
+         ("ROUTES", check_routes), ("DATES", check_dates), ("DESIGNATION", check_designation)]
 
 
 # ---------------------------------------------------------------- network cells
@@ -656,10 +761,64 @@ def _keep_rows(files, fname, n):
 
 def _sub(files, fname, old, new):
     # A mutation whose subject string is absent edits nothing, and an unevaluated cell reads as a pass.
+    if not old:
+        raise AssertionError("empty mutation subject for %s" % fname)
     if old not in files[fname]:
         raise AssertionError("no %r in %s" % (old[:40], fname))
     files[fname] = files[fname].replace(old, new, 1)
     return files
+
+
+def _drop_region(files, fname, heading):
+    """Cut one index section: the heading and everything up to the next section heading."""
+    body = files[fname]
+    i = body.find(heading)
+    if i < 0:
+        raise AssertionError("no %r in %s" % (heading[:40], fname))
+    j = body.find("\n## ", i + len(heading))
+    files[fname] = body[:i] + (body[j + 1:] if j >= 0 else "")
+    return files
+
+
+def designation_mutants(files):
+    """The designation mutants take their needles from the placement paragraph as it stands, so a pin that
+    moves in the record moves the mutation with it instead of leaving a stale literal in this file. The
+    needles come from the section, not the whole index, so a figure quoted elsewhere is not what gets cut."""
+    body = files.get("README.md", "")
+    i = body.find(DESIGNATION_HEADING)
+    sec = body[i:] if i >= 0 else body
+
+    def printed(rx, group=1):
+        m = re.search(rx, sec)
+        return m.group(group) if m else ""
+
+    pin = printed(r"opensi/blob/([0-9a-f]{40})/DESIGNATION\.md")
+    digest = printed(r"`([0-9a-f]{64})`")
+    nbytes = printed(r"(\d[\d,]*) bytes")
+    return [
+        ("DESIGNATION", "delete the placement section from README.md",
+         lambda f: _drop_region(f, "README.md", DESIGNATION_HEADING), ["carries no route"]),
+        ("DESIGNATION", "print a commit the designation record does not have",
+         lambda f: _sub(f, "README.md", pin, "0" * 40), ["blob-pinned route"]),
+        ("DESIGNATION", "alter the printed DESIGNATION.md digest",
+         lambda f: _sub(f, "README.md", digest, hashlib.sha256(b"designation").hexdigest()),
+         ["does not print the SHA-256"]),
+        ("DESIGNATION", "age the printed DESIGNATION.md byte count",
+         lambda f: _sub(f, "README.md", "%s bytes" % nbytes, "9,999 bytes"), ["bytes at commit"]),
+        ("DESIGNATION", "plant a Hub page route in place of the Hub root route",
+         lambda f: _sub(f, "README.md", "spaces/wpwakanda/opensi)", "spaces/wpwakanda/opensi/conditions.html)"),
+         ["Hub page route"]),
+        ("DESIGNATION", "turn the non-exclusion bound into an exclusion",
+         lambda f: _sub(f, "README.md", "is not contested here", "is reserved to this estate alone"),
+         ["does not carry the sentence"]),
+        ("DESIGNATION", "claim the conventional labels instead of disclaiming them",
+         lambda f: _sub(f, "README.md", "since all seven resolve to third parties",
+                        "since the estate holds all seven of them"),
+         ["does not carry the sentence"]),
+        ("DESIGNATION", "drop the record relation and leave the routes standing",
+         lambda f: _sub(f, "README.md", "Open SI names the substrate class those", "Open SI is the estate's"),
+         ["does not carry the sentence"]),
+    ]
 
 
 MUTANTS = [
@@ -730,9 +889,11 @@ def run(cells, files):
     return findings
 
 
-def selftest(files):
+def selftest(files, edits=None):
     out = []
-    for cell, label, mutate, expect in MUTANTS:
+    if edits is None:
+        edits = MUTANTS + designation_mutants(files)
+    for cell, label, mutate, expect in edits:
         probe = dict((k, v) for k, v in files.items())
         try:
             probe = mutate(probe)
@@ -795,10 +956,11 @@ def main():
         rc = rc or (1 if got else 0)
     if "--selftest" in argv:
         print("mutants:")
-        got = selftest(files)
+        edits = MUTANTS + designation_mutants(files)
+        got = selftest(files, edits)
         for g in got:
             print("FAIL " + g)
-        print("%d of %d mutants fired" % (len(MUTANTS) - len(got), len(MUTANTS)))
+        print("%d of %d mutants fired" % (len(edits) - len(got), len(edits)))
         rc = rc or (1 if got else 0)
     return rc
 
