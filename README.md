@@ -142,8 +142,8 @@ are the immutable citations.
 
 The conditions above sit under a platform designation the estate carries in a record of its own.
 [aevov/opensi](https://github.com/aevov/opensi) states it, and
-[DESIGNATION.md](https://github.com/aevov/opensi/blob/eae45ce2b75a46f43a33ccff64ab970f6dd1e1d0/DESIGNATION.md)
-is read here at commit `eae45ce2b75a46f43a33ccff64ab970f6dd1e1d0`: 8,681 bytes, hashing to SHA-256
+[DESIGNATION.md](https://github.com/aevov/opensi/blob/aa7a1563f2d8d1ef77b25a49697bbaef4a5813d5/DESIGNATION.md)
+is read here at commit `aa7a1563f2d8d1ef77b25a49697bbaef4a5813d5`: 8,681 bytes, hashing to SHA-256
 `4729526054c47d4c81049bf98a242c8a1951a60fdf3ca863ce7be3954190a7d7`. The Space
 [wpwakanda/opensi](https://huggingface.co/spaces/wpwakanda/opensi) serves the same record, and its pages are
 read at [index.html](https://wpwakanda-opensi.static.hf.space/index.html) and

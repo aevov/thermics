@@ -502,13 +502,20 @@ def _sh(cmd):
 
 
 def designation_read():
-    """Re-read the pin, byte count and digest from the designation record's own git object store."""
+    """Re-read the pin, byte count and digest from the designation record's own git object store.
+
+    The pin is that record's `git log -1 --format=%H -- DESIGNATION.md`, the commit which wrote the cited file,
+    rather than `git rev-parse HEAD`. A commit to any other file in the designation repository leaves
+    `DESIGNATION.md` byte-identical, and a route pinned at that head would name a commit carrying nothing of the
+    designation. The bytes and the digest are read at the pin, so this cell's figures describe the same object the
+    route resolves to.
+    """
     if not os.path.isdir(os.path.join(OPENS_DIR, ".git")):
         return None, "no checkout of the designation record at %s" % OPENS_AT
     d = shlex.quote(OPENS_DIR)
-    pin, err = _sh("git -C %s rev-parse HEAD" % d)
+    pin, err = _sh("git -C %s log -1 --format=%%H -- %s" % (d, OPENS_FILE))
     if err or not re.fullmatch(r"[0-9a-f]{40}", pin or ""):
-        return None, "git -C %s rev-parse HEAD: %s" % (OPENS_AT, err or "read %r" % pin)
+        return None, "git -C %s log -1 --format=%%H -- %s: %s" % (OPENS_AT, OPENS_FILE, err or "read %r" % pin)
     raw, err = _sh("git -C %s show %s:%s | wc -c" % (d, pin, OPENS_FILE))
     if err or not re.fullmatch(r"\d+", raw or ""):
         return None, "git -C %s show %s:%s | wc -c: %s" % (OPENS_AT, pin, OPENS_FILE, err or "read %r" % raw)
@@ -518,6 +525,18 @@ def designation_read():
         return None, "git -C %s show %s:%s | sha256sum: %s" % (OPENS_AT, pin, OPENS_FILE,
                                                                err or "read %r" % dig)
     return {"pin": pin, "bytes": int(raw), "digest": first}, None
+
+
+def designation_tip():
+    """The designation repository's own head, read so the pin mutation has a second commit to retarget to.
+
+    Kept apart from `designation_read()` because the two are meant to differ: the record is committed to for other
+    files, and the route this record prints is the one carrying the cited bytes.
+    """
+    out, err = _sh("git -C %s rev-parse HEAD" % shlex.quote(OPENS_DIR))
+    if err or not re.fullmatch(r"[0-9a-f]{40}", out or ""):
+        return None
+    return out
 
 
 def check_designation(files):
@@ -795,11 +814,20 @@ def designation_mutants(files):
     pin = printed(r"opensi/blob/([0-9a-f]{40})/DESIGNATION\.md")
     digest = printed(r"`([0-9a-f]{64})`")
     nbytes = printed(r"(\d[\d,]*) bytes")
+    tip = designation_tip()
+    if tip is None:
+        raise SystemExit("the designation record at %s gives no readable head, so the pin mutation below has no "
+                         "second commit to retarget to" % OPENS_AT)
+    if tip == pin:
+        raise SystemExit("DESIGNATION.md's writer commit is the designation record's head (%s), so the pin mutation "
+                         "below retypes nothing and grades nothing" % tip[:12])
     return [
         ("DESIGNATION", "delete the placement section from README.md",
          lambda f: _drop_region(f, "README.md", DESIGNATION_HEADING), ["carries no route"]),
         ("DESIGNATION", "print a commit the designation record does not have",
          lambda f: _sub(f, "README.md", pin, "0" * 40), ["blob-pinned route"]),
+        ("DESIGNATION", "route the designation at the record repository's head instead of the commit that wrote it",
+         lambda f: _sub(f, "README.md", pin, tip), ["blob-pinned route"]),
         ("DESIGNATION", "alter the printed DESIGNATION.md digest",
          lambda f: _sub(f, "README.md", digest, hashlib.sha256(b"designation").hexdigest()),
          ["does not print the SHA-256"]),
