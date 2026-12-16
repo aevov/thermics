@@ -852,6 +852,51 @@ def designation_mutants(files):
     ]
 
 
+def anchor_mutants(files):
+    """The ANCHORS citation row, whose subject and replacement are read from the record rather than typed.
+
+    A re-cut moves the table row and the prose citation together: make_anchors.py renumbers a row when the source
+    advance renumbers a passage, and CONDITIONS.md cites the new line. A subject typed against one re-cut stops
+    matching, the row reports that it could not be applied, and the selftest fails for a reason that has nothing to
+    do with the cell it grades. The subject here is the first citation CONDITIONS.md prints for this source and the
+    replacement is one line past the greatest line the table covers for it, so the row follows the re-cut and still
+    names a line no row carries.
+    """
+    body = files["CONDITIONS.md"]
+    rows, _routes = anchor_rows(body)
+    if rows is None:
+        raise SystemExit("ANCHORS CONDITIONS.md carries no %s markers, so the citation mutant has no table to read "
+                         "a covered line from" % BEGIN)
+    prose = body.split(BEGIN, 1)[0] + body.split(END, 1)[-1]
+    name = "neuronance README"
+    src = ALIAS[name]
+    covered = set()
+    for r in rows:
+        if r["source"] == src:
+            lines = span_lines(r["span"])
+            if lines:
+                covered |= lines
+    if not covered:
+        raise SystemExit("ANCHORS the table carries no line-numbered row for %s, so every citation to it is covered "
+                         "and no line this mutant names can be uncovered" % src)
+    cite = re.search(r"`%s:(\d{1,4}(?:-\d{1,4})?)`" % re.escape(name), prose)
+    if cite is None:
+        raise SystemExit("ANCHORS CONDITIONS.md cites no line of %s, so the citation mutant has no subject to move"
+                         % src)
+    # One past the greatest line the table covers. check_anchors reads a citation as 1 to 4 digits, so a replacement
+    # past that is not read as a citation at all and the row would report a miss it did not earn.
+    uncovered = max(covered) + 1
+    if uncovered > 9999:
+        raise SystemExit("ANCHORS the table covers line %d for %s, so one past it is five digits and the citation "
+                         "grammar reads at most four; the mutant would name no citation" % (max(covered), src))
+    subject = "%s:%s" % (name, cite.group(1))
+    replacement = "%s:%d" % (name, uncovered)
+    return [
+        ("ANCHORS", "move a neuronance citation to a line the table does not carry",
+         lambda f: _sub(f, "CONDITIONS.md", subject, replacement), ["no 10 row covers"]),
+    ]
+
+
 MUTANTS = [
     ("FILES", "delete PATHWAY.md from the inventory read",
      lambda f: {k: v for k, v in f.items() if k != "PATHWAY.md"}, ["FILES missing PATHWAY.md"]),
@@ -868,8 +913,6 @@ MUTANTS = [
      lambda f: _sub(f, "CITATION.bib", "0009-0002-9146-2587", "0009-0001-1111-2222"), ["NAME"]),
     ("NAME", "drop the author line from PATHWAY.md",
      lambda f: _sub(f, "PATHWAY.md", "Author: Babatope Afolabi", "Author: Somebody Else"), ["NAME"]),
-    ("ANCHORS", "move a neuronance citation to a line the table does not carry",
-     lambda f: _sub(f, "CONDITIONS.md", "neuronance README:442", "neuronance README:9999"), ["no 10 row covers"]),
     ("ANCHORS", "make a source name ambiguous",
      lambda f: _sub(f, "PATHWAY.md", "`neuronance README:226`", "`README:226`"), ["unqualified source name"]),
     ("ANCHORS", "cite a source the alias table does not know",
@@ -923,7 +966,7 @@ def run(cells, files):
 def selftest(files, edits=None):
     out = []
     if edits is None:
-        edits = MUTANTS + designation_mutants(files)
+        edits = MUTANTS + designation_mutants(files) + anchor_mutants(files)
     for cell, label, mutate, expect in edits:
         probe = dict((k, v) for k, v in files.items())
         try:
@@ -987,7 +1030,7 @@ def main():
         rc = rc or (1 if got else 0)
     if "--selftest" in argv:
         print("mutants:")
-        edits = MUTANTS + designation_mutants(files)
+        edits = MUTANTS + designation_mutants(files) + anchor_mutants(files)
         got = selftest(files, edits)
         for g in got:
             print("FAIL " + g)
