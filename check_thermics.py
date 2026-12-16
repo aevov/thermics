@@ -814,6 +814,9 @@ def designation_mutants(files):
     pin = printed(r"opensi/blob/([0-9a-f]{40})/DESIGNATION\.md")
     digest = printed(r"`([0-9a-f]{64})`")
     nbytes = printed(r"(\d[\d,]*) bytes")
+    # One more than the count the placement prints, so the row below cannot become a no-op edit if the record ever
+    # reaches a replacement this file was authored against. A no-op leaves the bytes unchanged and the cell silent.
+    nbytes_next = format(int(nbytes.replace(",", "")) + 1, ",")
     tip = designation_tip()
     if tip is None:
         raise SystemExit("the designation record at %s gives no readable head, so the pin mutation below has no "
@@ -832,7 +835,7 @@ def designation_mutants(files):
          lambda f: _sub(f, "README.md", digest, hashlib.sha256(b"designation").hexdigest()),
          ["does not print the SHA-256"]),
         ("DESIGNATION", "age the printed DESIGNATION.md byte count",
-         lambda f: _sub(f, "README.md", "%s bytes" % nbytes, "9,999 bytes"), ["bytes at commit"]),
+         lambda f: _sub(f, "README.md", "%s bytes" % nbytes, "%s bytes" % nbytes_next), ["bytes at commit"]),
         ("DESIGNATION", "plant a Hub page route in place of the Hub root route",
          lambda f: _sub(f, "README.md", "spaces/wpwakanda/opensi)", "spaces/wpwakanda/opensi/conditions.html)"),
          ["Hub page route"]),
