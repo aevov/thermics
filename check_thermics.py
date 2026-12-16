@@ -852,24 +852,44 @@ def designation_mutants(files):
     ]
 
 
-def anchor_mutants(files):
-    """The ANCHORS citation row, whose subject and replacement are read from the record rather than typed.
+def _cite(files, fname, name):
+    """The first citation one document prints for a prose name, as (literal, span), the literal carrying its backticks.
 
-    A re-cut moves the table row and the prose citation together: make_anchors.py renumbers a row when the source
-    advance renumbers a passage, and CONDITIONS.md cites the new line. A subject typed against one re-cut stops
-    matching, the row reports that it could not be applied, and the selftest fails for a reason that has nothing to
-    do with the cell it grades. The subject here is the first citation CONDITIONS.md prints for this source and the
-    replacement is one line past the greatest line the table covers for it, so the row follows the re-cut and still
-    names a line no row carries.
+    The generated region is cut out of CONDITIONS.md first, because a citation inside it belongs to a table row and
+    not to the prose the ANCHORS cell reads paragraph by paragraph. A subject that keeps the backticks cannot match a
+    citation-shaped substring of a longer word, and the replacement is built the same way so the edit leaves a
+    citation the cell reads rather than bare text.
+    """
+    body = files.get(fname)
+    if body is None:
+        raise SystemExit("ANCHORS the record carries no %s, so the citation mutant has no document to read a "
+                         "citation from" % fname)
+    if BEGIN in body and END in body:
+        body = body.split(BEGIN, 1)[0] + body.split(END, 1)[-1]
+    m = re.search(r"`%s:(\d{1,4}(?:-\d{1,4})?)`" % re.escape(name), body)
+    if m is None:
+        raise SystemExit("ANCHORS %s cites no line of %s, so the citation mutant has no subject to edit"
+                         % (fname, name))
+    return m.group(0), m.group(1)
+
+
+def anchor_mutants(files):
+    """The three ANCHORS citation rows, whose subjects and replacements are read from the record rather than typed.
+
+    A re-cut moves a table row and the prose citation together: make_anchors.py renumbers a row when the source
+    advance renumbers a passage, and the document that cites the line moves with it. A subject typed against one
+    re-cut stops matching, the row reports that it could not be applied, and the selftest fails for a reason that has
+    nothing to do with the cell it grades. Each row here reads the first citation its document prints for a named
+    source and changes one part of that citation, so the replacement differs from the subject in exactly the part the
+    cell reads: the line for the coverage row, the name for the other two.
     """
     body = files["CONDITIONS.md"]
     rows, _routes = anchor_rows(body)
     if rows is None:
-        raise SystemExit("ANCHORS CONDITIONS.md carries no %s markers, so the citation mutant has no table to read "
+        raise SystemExit("ANCHORS CONDITIONS.md carries no %s markers, so the citation mutants have no table to read "
                          "a covered line from" % BEGIN)
-    prose = body.split(BEGIN, 1)[0] + body.split(END, 1)[-1]
-    name = "neuronance README"
-    src = ALIAS[name]
+    neuronance, qlbm = "neuronance README", "QLBM README"
+    src = ALIAS[neuronance]
     covered = set()
     for r in rows:
         if r["source"] == src:
@@ -879,21 +899,26 @@ def anchor_mutants(files):
     if not covered:
         raise SystemExit("ANCHORS the table carries no line-numbered row for %s, so every citation to it is covered "
                          "and no line this mutant names can be uncovered" % src)
-    cite = re.search(r"`%s:(\d{1,4}(?:-\d{1,4})?)`" % re.escape(name), prose)
-    if cite is None:
-        raise SystemExit("ANCHORS CONDITIONS.md cites no line of %s, so the citation mutant has no subject to move"
-                         % src)
     # One past the greatest line the table covers. check_anchors reads a citation as 1 to 4 digits, so a replacement
     # past that is not read as a citation at all and the row would report a miss it did not earn.
     uncovered = max(covered) + 1
     if uncovered > 9999:
         raise SystemExit("ANCHORS the table covers line %d for %s, so one past it is five digits and the citation "
                          "grammar reads at most four; the mutant would name no citation" % (max(covered), src))
-    subject = "%s:%s" % (name, cite.group(1))
-    replacement = "%s:%d" % (name, uncovered)
+    moved, _ = _cite(files, "CONDITIONS.md", neuronance)
+    bare, bare_span = _cite(files, "PATHWAY.md", neuronance)
+    unknown, unknown_span = _cite(files, "STATUS.md", qlbm)
+    # The ambiguous name is the base of the source path the table carries, which is the form check_anchors reads as
+    # unqualified. The unknown name is invented by the mutation: no table source can name a source the alias table
+    # does not carry, so only the span is read.
+    base = src.split(":")[1]
     return [
         ("ANCHORS", "move a neuronance citation to a line the table does not carry",
-         lambda f: _sub(f, "CONDITIONS.md", subject, replacement), ["no 10 row covers"]),
+         lambda f: _sub(f, "CONDITIONS.md", moved, "`%s:%d`" % (neuronance, uncovered)), ["no 10 row covers"]),
+        ("ANCHORS", "make a source name ambiguous",
+         lambda f: _sub(f, "PATHWAY.md", bare, "`%s:%s`" % (base, bare_span)), ["unqualified source name"]),
+        ("ANCHORS", "cite a source the alias table does not know",
+         lambda f: _sub(f, "STATUS.md", unknown, "`otherrepo README:%s`" % unknown_span), ["unknown source"]),
     ]
 
 
@@ -913,10 +938,6 @@ MUTANTS = [
      lambda f: _sub(f, "CITATION.bib", "0009-0002-9146-2587", "0009-0001-1111-2222"), ["NAME"]),
     ("NAME", "drop the author line from PATHWAY.md",
      lambda f: _sub(f, "PATHWAY.md", "Author: Babatope Afolabi", "Author: Somebody Else"), ["NAME"]),
-    ("ANCHORS", "make a source name ambiguous",
-     lambda f: _sub(f, "PATHWAY.md", "`neuronance README:226`", "`README:226`"), ["unqualified source name"]),
-    ("ANCHORS", "cite a source the alias table does not know",
-     lambda f: _sub(f, "STATUS.md", "`QLBM README:59-62`", "`otherrepo README:1`"), ["unknown source"]),
     ("ANCHORS", "delete every row for one cited source",
      lambda f: _drop_source(f, "CONDITIONS.md", "neuronance:README.md"), ["no 10 row covers"]),
     ("ANCHORS", "cut the generated region short of the 80 rows make_anchors.py emits",
